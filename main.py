@@ -8,6 +8,10 @@ local run leaves a verifiable copy in the repository.
 
 No network, no secrets, no dependencies beyond the Python standard library.
 Deterministic: the same line is written on every run.
+
+The 60% figure is the author's judgement, not a measured probability:
+it reflects a base-rate view that AI-agent payments on Lightning grow,
+while 1% of payment volume is a high bar to clear.
 """
 
 from pathlib import Path
