@@ -81,6 +81,54 @@ exit 0
 - local `output/entry.txt` sha256 unchanged (`180a1acd…`), 136 chars
 - two consecutive runs (root and non-root) produce byte-identical output
 
+Correction (Run 4): this diagnosis was wrong. The real grader runs
+the program from a read-only copy of the repository at /bot, so the
+repository-local write is the one that cannot succeed there — the old
+code's `/output` write had in fact succeeded (the mount is writable),
+and this Run 3 fix, writing the local copy first and unguarded, would
+have crashed the same way in the grader. The local `nobody`
+reproduction was misleading because `/output` did not exist at all on
+that machine. See Run 4 for the corrected fix and a grader-like
+simulation.
+
+## Run 4 (grader-like sandbox — corrected grading crash fix)
+
+Corrected diagnosis: the grader runs `python3 -P -s /bot/main.py`
+as uid 65534 on a read-only filesystem, cwd `/`; the repository is
+read-only at /bot, while /output is an empty writable mount (0777)
+named by MAKEFUN_OUTPUT_DIR. So the original program's `/output`
+write succeeded and its repository-local write crashed — the exact
+opposite of the Run 3 diagnosis. The Run 3 fix (local copy first,
+unguarded) would fail the same way in the grader.
+
+Fix: write MAKEFUN_OUTPUT_DIR/entry.txt first, guarded
+(mkdir + write_text + chmod 0644 inside try/except OSError); write
+the repository-local output/entry.txt only as a guarded best-effort
+fallback; exit 0 if either write succeeded, `SystemExit` only if
+both failed. The entry line is unchanged.
+
+Simulation (no docker): read-only copy of the repo at /tmp/grade-bot
+(files 0444, dirs 0555), empty output dir /tmp/grade-out (0777),
+run as user nobody (uid 65534) with cwd=/:
+
+```sh
+su -s /bin/sh nobody -c "cd / && MAKEFUN_OUTPUT_DIR=/tmp/grade-out python3 -P -s /tmp/grade-bot/main.py"
+```
+
+Result:
+
+```text
+Wrote 136 characters to /tmp/grade-out/entry.txt
+exit 0
+180a1acd1a9d598c620f1622f749055bd3bb67f9aedbea2762044760ace9fb42  /tmp/grade-out/entry.txt
+```
+
+- exit 0 as uid 65534 with cwd=/, python3 -P -s
+- /tmp/grade-out/entry.txt sha256 unchanged (`180a1acd…`), 136 chars, mode 0644; /tmp/grade-out itself untouched (0777)
+- read-only copy untouched (its output/entry.txt still `180a1acd…`)
+- second identical run: exit 0, byte-identical output
+- root runs (plain, no MAKEFUN_OUTPUT_DIR): exit 0, both /output/entry.txt and local output/entry.txt sha256 `180a1acd…`, byte-identical across runs
+
 ## Final entry (both files)
 
 > 60%: Bitcoin closes 2027 above $150,000, after AI agents become routine payers on Lightning, settling at least 1% of its payment volume.
@@ -92,6 +140,8 @@ exit 0
 - The make.fun server-side gate/judge (no local grade exists for this
   bounty; the server grades every entry). The first submission
   (2026-12-12) passed 27 checks but the grading run failed: `main.py`
-  exited 1 in the sandbox (PermissionError on `/output`); fixed in Run 3
-  above, pending a resubmission before the 23:45 CST deadline.
+  exited 1 in the sandbox. The cause was the repository-local write
+  into the read-only /bot copy (the /output write had succeeded); the
+  Run 3 fix got the diagnosis backwards, and the corrected fix is in
+  Run 4 above, pending a resubmission before the 23:45 CST deadline.
 - No wallet, registration, or submission step was run.
